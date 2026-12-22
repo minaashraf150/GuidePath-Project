@@ -1,0 +1,79 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) ||
+        data[field] == null ||
+        (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidSettings(settings) {
+      return settings is map &&
+        settings.keys().hasOnly(['rate', 'lang', 'size', 'contrast', 'darkMode', 'vibe']) &&
+        (!('rate' in settings) || (settings.rate is int && settings.rate >= 0 && settings.rate <= 4)) &&
+        (!('lang' in settings) || settings.lang in ['en', 'ar']) &&
+        (!('size' in settings) || settings.size in ['standard', 'large', 'xl']) &&
+        (!('contrast' in settings) || settings.contrast is bool) &&
+        (!('darkMode' in settings) || settings.darkMode is bool) &&
+        (!('vibe' in settings) || settings.vibe is bool);
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasOnly(['name', 'email', 'settings', 'createdAt', 'updatedAt']) &&
+        isOptionalString(data, 'name', 120) &&
+        isOptionalString(data, 'email', 254) &&
+        (!('settings' in data) || isValidSettings(data.settings));
+    }
+
+    function isValidEmergencyContact(data) {
+      return data.keys().hasOnly(['id', 'name', 'phone', 'updatedAt']) &&
+        data.name is string && data.name.size() > 0 && data.name.size() <= 120 &&
+        data.phone is string && data.phone.size() >= 7 && data.phone.size() <= 30;
+    }
+
+    function isValidEmergencyInfo(data) {
+      return data.keys().hasOnly(['name', 'phone', 'bloodType', 'allergy', 'note', 'updatedAt']) &&
+        isOptionalString(data, 'name', 120) &&
+        isOptionalString(data, 'phone', 30) &&
+        isOptionalString(data, 'bloodType', 16) &&
+        isOptionalString(data, 'allergy', 300) &&
+        isOptionalString(data, 'note', 500);
+    }
+
+    // User profile. Documents, Medicine and Audio data are stored locally (Hive)
+    // and are intentionally not exposed here; everything not listed is denied.
+    match /users/{uid} {
+      allow read: if isOwner(uid);
+      allow create, update: if isOwner(uid) && isValidUserProfile(request.resource.data);
+      allow delete: if isOwner(uid);
+
+      // Emergency contacts
+      match /emergencyContacts/{contactId} {
+        allow read: if isOwner(uid);
+        allow create, update: if isOwner(uid) && isValidEmergencyContact(request.resource.data);
+        allow delete: if isOwner(uid);
+      }
+
+      // Emergency medical info
+      match /meta/emergencyInfo {
+        allow read: if isOwner(uid);
+        allow create, update: if isOwner(uid) && isValidEmergencyInfo(request.resource.data);
+        allow delete: if isOwner(uid);
+      }
+    }
+
+    // Default deny everything else
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
