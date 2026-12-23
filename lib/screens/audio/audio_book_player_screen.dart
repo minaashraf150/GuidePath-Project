@@ -44,8 +44,10 @@ class _AudioBookPlayerScreenState extends State<AudioBookPlayerScreen>
     }
     if (!identical(services.tts, _listenedTts)) {
       _listenedTts?.state.removeListener(_onPlaybackStateChanged);
+      _listenedTts?.currentLineIndex.removeListener(_onLineIndexChanged);
       _listenedTts = services.tts;
       _listenedTts!.state.addListener(_onPlaybackStateChanged);
+      _listenedTts!.currentLineIndex.addListener(_onLineIndexChanged);
     }
     _initializePlaybackIfReady();
   }
@@ -75,6 +77,7 @@ class _AudioBookPlayerScreenState extends State<AudioBookPlayerScreen>
           repo,
           book,
           _listenedTts!.currentLineIndex.value,
+          flushImmediately: true,
         ),
       );
     }
@@ -126,6 +129,24 @@ class _AudioBookPlayerScreenState extends State<AudioBookPlayerScreen>
     setState(() {});
   }
 
+  void _onLineIndexChanged() {
+    final TtsService? tts = _listenedTts;
+    final AudioLibraryRepository? repo = _listenedRepository;
+    final String? id = _lastResolvedBookId;
+    if (!_isThisScreenPlaying ||
+        tts == null ||
+        repo == null ||
+        !repo.isReady ||
+        id == null) {
+      return;
+    }
+    final AudioBook? book = repo.getById(id);
+    if (book == null) return;
+    final int lineIndex = tts.currentLineIndex.value;
+    if (lineIndex < 0 || lineIndex == book.currentLineIndex) return;
+    unawaited(_savePlaybackPosition(repo, book, lineIndex));
+  }
+
   void _onPlaybackStateChanged() {
     final TtsService? tts = _listenedTts;
     final AudioLibraryRepository? repo = _listenedRepository;
@@ -140,7 +161,14 @@ class _AudioBookPlayerScreenState extends State<AudioBookPlayerScreen>
     final AudioBook? book = repo.getById(_lastResolvedBookId!);
     if (book == null) return;
     _isThisScreenPlaying = false;
-    unawaited(_savePlaybackPosition(repo, book, tts.currentLineIndex.value));
+    unawaited(
+      _savePlaybackPosition(
+        repo,
+        book,
+        tts.currentLineIndex.value,
+        flushImmediately: true,
+      ),
+    );
     if (mounted) setState(() {});
   }
 
@@ -156,6 +184,7 @@ class _AudioBookPlayerScreenState extends State<AudioBookPlayerScreen>
     WidgetsBinding.instance.removeObserver(this);
     _listenedRepository?.removeListener(_onRepositoryChanged);
     _listenedTts?.state.removeListener(_onPlaybackStateChanged);
+    _listenedTts?.currentLineIndex.removeListener(_onLineIndexChanged);
     _scrollController.dispose();
     super.dispose();
   }
@@ -205,13 +234,17 @@ class _AudioBookPlayerScreenState extends State<AudioBookPlayerScreen>
   Future<void> _savePlaybackPosition(
     AudioLibraryRepository repo,
     AudioBook book,
-    int lineIndex,
-  ) async {
+    int lineIndex, {
+    bool flushImmediately = false,
+  }) async {
     try {
       await repo.savePlaybackPosition(
         book.id,
         lineIndex: lineIndex < 0 ? book.currentLineIndex : lineIndex,
       );
+      if (flushImmediately) {
+        await repo.flushPendingProgress();
+      }
     } catch (_) {
       _showPlaybackError('Playback progress could not be saved.');
     }
@@ -221,7 +254,12 @@ class _AudioBookPlayerScreenState extends State<AudioBookPlayerScreen>
     final AudioLibraryRepository? repo = _listenedRepository;
     final TtsService? tts = _listenedTts;
     if (repo == null || tts == null || !repo.isReady) return;
-    await _savePlaybackPosition(repo, book, tts.currentLineIndex.value);
+    await _savePlaybackPosition(
+      repo,
+      book,
+      tts.currentLineIndex.value,
+      flushImmediately: true,
+    );
   }
 
   Future<void> _toggleFavorite(
@@ -297,7 +335,13 @@ class _AudioBookPlayerScreenState extends State<AudioBookPlayerScreen>
           _isThisScreenPlaying = false;
           if (book != null) {
             unawaited(
-                _savePlaybackPosition(repo, book, tts.currentLineIndex.value));
+              _savePlaybackPosition(
+                repo,
+                book,
+                tts.currentLineIndex.value,
+                flushImmediately: true,
+              ),
+            );
           }
           unawaited(tts.stop());
         }

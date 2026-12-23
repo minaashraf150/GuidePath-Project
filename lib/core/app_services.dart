@@ -5,6 +5,8 @@ import '../data/repositories/audio_library_repository.dart';
 import '../data/repositories/auth_repository.dart';
 import '../data/repositories/document_repository.dart';
 import '../data/repositories/emergency_repository.dart';
+import '../data/repositories/firebase_audio_library_repository.dart';
+import '../data/repositories/firebase_medicine_repository.dart';
 import '../data/repositories/medicine_repository.dart';
 import '../data/repositories/places_repository.dart';
 import '../services/emergency_service.dart';
@@ -33,9 +35,10 @@ class AppServices {
         places = places ?? OverpassPlacesRepository(),
         location = location ?? const GeolocatorLocationService(),
         ocr = ocr ?? createOcrService(),
-        medicineRepository = medicineRepository ?? MedicineRepository(),
+        medicineRepository =
+            medicineRepository ?? FirebaseMedicineRepository(),
         audioLibraryRepository =
-            audioLibraryRepository ?? AudioLibraryRepository();
+            audioLibraryRepository ?? FirebaseAudioLibraryRepository();
 
   final TtsService tts;
   final AuthService auth;

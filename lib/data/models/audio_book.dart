@@ -57,6 +57,8 @@ class AudioBook {
     required this.progress,
     this.isFavorite = false,
     this.isRecentlyPlayed = false,
+    this.lastPlayedAt,
+    this.updatedAt,
     required this.chapters,
   });
 
@@ -73,6 +75,8 @@ class AudioBook {
   final double progress;
   final bool isFavorite;
   final bool isRecentlyPlayed;
+  final DateTime? lastPlayedAt;
+  final DateTime? updatedAt;
   final List<AudioChapter> chapters;
 
   String get subtitle => '$author · $durationLabel';
@@ -108,6 +112,8 @@ class AudioBook {
     double? progress,
     bool? isFavorite,
     bool? isRecentlyPlayed,
+    DateTime? lastPlayedAt,
+    DateTime? updatedAt,
     List<AudioChapter>? chapters,
   }) {
     return AudioBook(
@@ -124,18 +130,26 @@ class AudioBook {
       progress: progress ?? this.progress,
       isFavorite: isFavorite ?? this.isFavorite,
       isRecentlyPlayed: isRecentlyPlayed ?? this.isRecentlyPlayed,
+      lastPlayedAt: lastPlayedAt ?? this.lastPlayedAt,
+      updatedAt: updatedAt ?? this.updatedAt,
       chapters: chapters ?? this.chapters,
     );
   }
 
-  /// User-specific state payload synced to `users/{uid}/audioState/{bookId}`.
-  Map<String, dynamic> toUserStateJson() => {
-        'isFavorite': isFavorite,
-        'currentChapter': currentChapter.clamp(1, totalChapters),
-        'currentLineIndex': currentLineIndex,
-        'progress': progress.clamp(0.0, 1.0),
-        'isRecentlyPlayed': isRecentlyPlayed,
-      };
+  /// User-specific state payload synced to `users/{uid}/audioProgress/{audioId}`.
+  Map<String, dynamic> toUserStateJson({DateTime? fallbackUpdatedAt}) {
+    final DateTime? effectiveUpdatedAt = updatedAt ?? fallbackUpdatedAt;
+    return {
+      'audioId': id,
+      'isFavorite': isFavorite,
+      'currentChapter': currentChapter.clamp(1, totalChapters),
+      'currentLineIndex': currentLineIndex.clamp(0, 100000),
+      'progress': progress.clamp(0.0, 1.0),
+      'lastPlayedAt': lastPlayedAt?.toIso8601String(),
+      if (effectiveUpdatedAt != null)
+        'updatedAt': effectiveUpdatedAt.toIso8601String(),
+    };
+  }
 
   /// Returns a copy merged with persisted per-user state fields.
   AudioBook applyUserState(Map<String, dynamic> json) {
@@ -152,12 +166,21 @@ class AudioBook {
               .clamp(0, 100000),
       progress: nextProgress,
       isRecentlyPlayed: json['isRecentlyPlayed'] as bool? ?? isRecentlyPlayed,
+      lastPlayedAt: _parseOptionalDateTime(json['lastPlayedAt']) ?? lastPlayedAt,
+      updatedAt: _parseOptionalDateTime(json['updatedAt']) ?? updatedAt,
     );
     final int maxLine = updated.activeChapter.lines.isEmpty
         ? 0
         : updated.activeChapter.lines.length - 1;
     return updated.copyWith(
         currentLineIndex: updated.currentLineIndex.clamp(0, maxLine));
+  }
+
+  static DateTime? _parseOptionalDateTime(Object? raw) {
+    if (raw is DateTime) return raw;
+    if (raw is int) return DateTime.fromMillisecondsSinceEpoch(raw);
+    if (raw is String) return DateTime.tryParse(raw);
+    return null;
   }
 
   Map<String, dynamic> toJson() => {

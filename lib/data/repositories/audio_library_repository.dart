@@ -37,6 +37,7 @@ abstract class AudioLibraryRepository extends ChangeNotifier {
     double? progress,
   });
   Future<void> savePlaybackPosition(String bookId, {required int lineIndex});
+  Future<void> flushPendingProgress() async {}
 
   Future<void> bindUser(String? uid);
   Future<void> clearUser();

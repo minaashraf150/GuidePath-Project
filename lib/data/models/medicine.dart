@@ -47,6 +47,7 @@ class Medicine {
     this.snoozedMinute,
     this.statusDate,
     this.lastTakenAt,
+    this.updatedAt,
   });
 
   final String id;
@@ -68,6 +69,9 @@ class Medicine {
 
   /// When the dose was last marked taken.
   final DateTime? lastTakenAt;
+
+  /// When this medicine record was last modified (used for cloud sync ordering).
+  final DateTime? updatedAt;
 
   int get effectiveHour =>
       status == DoseStatus.snoozed && snoozedHour != null ? snoozedHour! : hour;
@@ -163,6 +167,7 @@ class Medicine {
     int? snoozedMinute,
     String? statusDate,
     DateTime? lastTakenAt,
+    DateTime? updatedAt,
     bool clearSnooze = false,
   }) {
     return Medicine(
@@ -180,6 +185,7 @@ class Medicine {
       snoozedMinute: clearSnooze ? null : (snoozedMinute ?? this.snoozedMinute),
       statusDate: statusDate ?? this.statusDate,
       lastTakenAt: lastTakenAt ?? this.lastTakenAt,
+      updatedAt: updatedAt ?? this.updatedAt,
     );
   }
 
@@ -198,6 +204,7 @@ class Medicine {
         'snoozedMinute': snoozedMinute?.clamp(0, 59),
         'statusDate': statusDate,
         'lastTakenAt': lastTakenAt?.toIso8601String(),
+        if (updatedAt != null) 'updatedAt': updatedAt!.toIso8601String(),
       };
 
   factory Medicine.fromJson(Map<String, dynamic> json) {
@@ -233,6 +240,14 @@ class Medicine {
       lastTakenAt: json['lastTakenAt'] is String
           ? DateTime.tryParse(json['lastTakenAt'] as String)
           : null,
+      updatedAt: _parseOptionalDateTime(json['updatedAt']),
     );
+  }
+
+  static DateTime? _parseOptionalDateTime(Object? raw) {
+    if (raw is DateTime) return raw;
+    if (raw is int) return DateTime.fromMillisecondsSinceEpoch(raw);
+    if (raw is String) return DateTime.tryParse(raw);
+    return null;
   }
 }

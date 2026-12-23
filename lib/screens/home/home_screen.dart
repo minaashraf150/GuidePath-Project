@@ -186,6 +186,9 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   String _medicineSubtitle(AppServices services) {
+    if (!services.medicineRepository.isReady) {
+      return AppStrings.medicineOrganizerFallbackSubtitle;
+    }
     final List<Medicine> all = services.medicineRepository.getAll();
     if (all.isEmpty) {
       return AppStrings.medicineOrganizerFallbackSubtitle;
@@ -198,6 +201,9 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   String _audioSubtitle(AppServices services) {
+    if (!services.audioLibraryRepository.isReady) {
+      return AppStrings.audioLibraryFallbackSubtitle;
+    }
     final AudioBook? recent = services.audioLibraryRepository.getRecentlyPlayed();
     if (recent == null) {
       return AppStrings.audioLibraryFallbackSubtitle;

@@ -33,6 +33,7 @@ class _AddEditMedicineScreenState extends State<AddEditMedicineScreen> {
   int _minute = 0;
   bool _initialized = false;
   bool _scanning = false;
+  bool _saving = false;
   MedicineRepository? _listenedRepository;
 
   @override
@@ -153,6 +154,7 @@ class _AddEditMedicineScreenState extends State<AddEditMedicineScreen> {
   }
 
   Future<void> _save() async {
+    if (_saving) return;
     if (!_formKey.currentState!.validate()) return;
     final AppServices services = AppScope.of(context);
     final repository = services.medicineRepository;
@@ -168,6 +170,7 @@ class _AddEditMedicineScreenState extends State<AddEditMedicineScreen> {
       return;
     }
 
+    setState(() => _saving = true);
     try {
       if (_editingMedicine == null) {
         await repository.add(
@@ -191,15 +194,23 @@ class _AddEditMedicineScreenState extends State<AddEditMedicineScreen> {
           ),
         );
       }
-    } catch (_) {
+    } catch (error, stackTrace) {
+      debugPrint(
+        'AddEditMedicineScreen._save failed '
+        '(editing=${_editingMedicine != null}): $error\n$stackTrace',
+      );
       if (!mounted) return;
+      final String message = error is StateError
+          ? 'Your account session changed. Please return and try again.'
+          : 'Medicine could not be saved. Please try again.';
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
-        ..showSnackBar(
-          const SnackBar(
-              content: Text('Medicine could not be saved. Please try again.')),
-        );
+        ..showSnackBar(SnackBar(content: Text(message)));
       return;
+    } finally {
+      if (mounted) {
+        setState(() => _saving = false);
+      }
     }
 
     if (!mounted) return;
@@ -500,7 +511,7 @@ class _AddEditMedicineScreenState extends State<AddEditMedicineScreen> {
                         Expanded(
                           flex: 3,
                           child: ElevatedButton(
-                            onPressed: _save,
+                            onPressed: _saving ? null : _save,
                             style: ElevatedButton.styleFrom(
                               backgroundColor: AppColors.yellow,
                               foregroundColor: AppColors.navy,
